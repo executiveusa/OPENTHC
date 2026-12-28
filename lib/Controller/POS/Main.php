@@ -70,11 +70,15 @@ class Main extends \OpenTHC\Controller\Base
 
 		$data['cart'] = $Cart;
 
+		if (\OpenTHC\POS\Texas::applies() && empty($Cart->id_check)) {
+			return $RES->write( $this->render('pos/texas-id.php', $data) );
+		}
+
 		if (empty($Cart->Contact)) {
 			return $RES->write( $this->render('pos/contact-select.php', $data) );
 		}
 
-		if (($Cart->Contact->stat != Contact::STAT_LIVE) || (\OpenTHC\POS\Texas::applies() && empty($Cart->id_check))) {
+		if ($Cart->Contact->stat != Contact::STAT_LIVE) {
 			return $RES->write( $this->render('pos/contact-verify.php', $data) );
 		}
 
@@ -130,7 +134,7 @@ class Main extends \OpenTHC\Controller\Base
 			// $v = $_SESSION['Contact']['id'];
 			// $R->set($k, $v, [ 'ex' => 600 ]);
 
-			$_SESSION['pos-terminal-contact'] = $_SESSION['Contact']['id'];
+			$_SESSION['pos-terminal-contact'] = $Contact['id'];
 
 			return $RES->withRedirect('/pos');
 

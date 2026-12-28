@@ -253,7 +253,7 @@ class Receipt extends \OpenTHC\POS\PDF\Base\Receipt
 			$this->colLeft($y, $txt);
 
 			$y += 6;
-			$txt = sprintf('%d @ $%s', $SI['unit_count'], number_format($SI['base_price'], 2));
+			$txt = sprintf('%d @ $%s', $SI['unit_count'], number_format($SI['unit_price'], 2));
 			$this->colLeft($y, $txt);
 			$this->colRight($y, number_format($SI['base_price'], 2));
 			// $this->setXY($this->_init_x, $y);

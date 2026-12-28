@@ -15,7 +15,7 @@ header('content-type: text/html; charset=utf-8', true);
 <meta name="viewport" content="initial-scale=1, user-scalable=yes">
 <meta name="application-name" content="OpenTHC">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#247420">
+<meta name="theme-color" content="#10233a">
 
 <link rel="preload" as="style" href="/vendor/fontawesome/css/all.min.css">
 <link rel="preload" as="style" href="/vendor/bootstrap/bootstrap.min.css">
@@ -32,9 +32,10 @@ header('content-type: text/html; charset=utf-8', true);
 <link rel="stylesheet" href="/vendor/jquery/jquery-ui.min.css">
 <link rel="stylesheet" href="/vendor/bootstrap/bootstrap.min.css">
 <link rel="stylesheet" href="/css/main.css">
-<title><?= __h(strip_tags($this->data['Page']['title'])) ?> || OpenTHC</title>
+<link rel="stylesheet" href="/css/smoke-os.css">
+<title><?= __h(strip_tags($this->data['Page']['title'])) ?> | Smoke OS</title>
 </head>
-<body class="pos">
+<body class="pos<?= \OpenTHC\POS\Texas::applies() ? ' texas' : '' ?>">
 <nav class="navbar navbar-expand-md navbar-dark bg-dark sticky-top">
 <div class="container-fluid">
 
@@ -46,6 +47,7 @@ header('content-type: text/html; charset=utf-8', true);
 
 	<div class="collapse navbar-collapse" id="menu0">
 
+		<a class="navbar-brand" href="/texas">Smoke OS</a>
 		<div class="navbar-text mx-auto">
 			<div style="color: #f9f9f9; font-family: monospace; font-size: 120%;"><?= $data['Page']['title'] ?></div>
 		</div>

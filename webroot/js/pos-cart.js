@@ -45,7 +45,7 @@ OpenTHC.POS.Cart = {
 		row.setAttribute('data-inventory-id', obj.id);
 		row.setAttribute('data-weight', obj.weight);
 		row.setAttribute('id', `psi-item-${obj.id}`);
-		row.querySelector('h4').innerHTML = obj.name;
+		row.querySelector('h4').textContent = obj.name;
 
 		let tmp;
 
@@ -64,11 +64,11 @@ OpenTHC.POS.Cart = {
 		tmp.setAttribute('id', `psi-item-${obj.id}-tax-amount`);
 		// tmp.setAttribute('name', `item-${obj.id}-tax-amount`);
 		// tmp.value = obj.tax_amount
-		tmp.textContent = obj.tax_amount;
+		tmp.textContent = Number(obj.tax_total || 0).toFixed(2);
 
 		tmp = row.querySelector('span.b2c-item-unit-price-total');
 		tmp.setAttribute('id', `psi-item-${obj.id}-full-price`);
-		tmp.innerHTML = '<X>' + obj.unit_price_total || '0.00';
+		tmp.textContent = Number(obj.full_price || 0).toFixed(2);
 	},
 
 	/**
@@ -161,7 +161,13 @@ OpenTHC.POS.Cart = {
 
 			console.log(res);
 
-			if (inv_id) {
+			Object.keys((res.meta && res.meta.stop) || {}).forEach(id => {
+				delete Cart0.item_list[id];
+				$(`#psi-item-${id}`).remove();
+				$('#pos-stop').text('Can’t sell ' + res.meta.stop[id]).show();
+			});
+			if (inv_id && ! ((res.meta && res.meta.stop) || {})[inv_id]) {
+				$('#pos-stop').hide();
 				var obj1 = res.data.item_list[ inv_id ];
 				if (obj1) {
 					Cart0.drawItem(obj1);

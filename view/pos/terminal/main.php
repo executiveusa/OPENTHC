@@ -24,6 +24,7 @@ $this->layout_file = sprintf('%s/view/_layout/html-pos.php', APP_ROOT);
 				<div class="collapse" id="pos-scanner-read-info" style="background: #333; color: var(--bs-danger); font-size: 2rem; height: 100%; left: 0; position: absolute; text-align: center; top: 0; width:100%; z-index: 4;"></div>
 			</div>
 
+			<div class="alert alert-danger" id="pos-stop" role="alert" style="display:none"></div>
 			<div id="pos-item-list">
 				<!-- Filled by AJAX -->
 				<div id="pos-item-list-empty" style="margin: 10%; text-align:center;">
@@ -236,6 +237,8 @@ $(function() {
 		});
 
 	});
+
+	searchInventory('');
 
 	$('#pos-item-list').on('click', '.inv-item', function(e) {
 

@@ -5,6 +5,7 @@
  */
 
 var ppCashPaid_List = new Array();
+var ppType = 'cash';
 
 function ppFormUpdate()
 {
@@ -69,6 +70,7 @@ function ppFormUpdate()
 
 function ppAddCash(n)
 {
+	if (ppType != 'cash') { ppType = 'cash'; $('.pp-other').removeClass('active'); $('#payment-cash-incoming').text('0.00'); }
 	console.log('ppAddCash');
 
 	var full = OpenTHC.POS.Cart.full_price;
@@ -130,6 +132,15 @@ $(function() {
 		return false;
 	});
 
+	// Paid outside the register: record the exact amount and how
+	$('.pp-other').on('click', function() {
+		ppType = $(this).data('type');
+		$('.pp-other').removeClass('active');
+		$(this).addClass('active');
+		$('#payment-cash-incoming').text(parseFloat(OpenTHC.POS.Cart.full_price).toFixed(2));
+		ppFormUpdate();
+	});
+
 	// Focus on Select!
 	// $('#payment-cash-incoming').on('focus', function(e) {
 	// 	console.log('focus');
@@ -149,6 +160,10 @@ $(function() {
 	$('#pos-pay-undo').on('click', function() {
 		$('#payment-cash-incoming').text('0.00');
 		$('#pp-card-pay').text('0.00');
+		ppCashPaid_List = [];
+		ppType = 'cash';
+		$('.pp-other').removeClass('active');
+		$('#pos-payment-commit').attr('disabled', 'disabled');
 		ppFormUpdate();
 	});
 
@@ -175,6 +190,7 @@ $(function() {
 		$('#psi-form').append(`<input name="cart-date" type="hidden" value="${OpenTHC.POS.Cart.date}">`);
 		$('#psi-form').append(`<input name="cart-time" type="hidden" value="${OpenTHC.POS.Cart.time}">`);
 		$('#psi-form').append('<input name="name" type="hidden" value="' + $('#customer-name').val() + '">');
+		$('#psi-form').append(`<input name="payment_type" type="hidden" value="${ppType}">`);
 		$('#psi-form').append(`<input name="cash_incoming" type="hidden" value="${cash_incoming}">`);
 		$('#psi-form').append(`<input name="cash_outgoing" type="hidden" value="${cash_outgoing}">`);
 		$('#psi-form').submit();

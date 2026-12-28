@@ -65,7 +65,7 @@ class Texas_Test extends \PHPUnit\Framework\TestCase
 		$dbc->insert('texas_lot', [ 'id' => 'L-BAD', 'inventory_id' => 'BAD', 'lot_code' => 'F-4', 'coa_url' => 'https://example.com/f4.pdf', 'd9_pct' => 0.2, 'thca_pct' => 22, 'thc_mg_container' => 0 ]);
 
 		$_SESSION = [ 'License' => [ 'id' => 'L1' ], 'Contact' => [ 'id' => 'C1' ] ];
-		$item = fn($id) => (object)[ 'id' => $id, 'unit_count' => 1 ];
+		$item = fn($id) => (object)[ 'id' => $id, 'unit_count' => 1, 'name' => $id ];
 		$cart = (object)[ 'id_check' => null, 'item_list' => (object)[ 'a' => $item('GOOD') ] ];
 
 		$this->assertSame(['Check an ID first'], Texas::checkCart($dbc, $cart, self::TODAY));
@@ -78,7 +78,7 @@ class Texas_Test extends \PHPUnit\Framework\TestCase
 		$cart->item_list->b = $item('BAD');
 		$cart->item_list->c = $item('MISSING');
 		$stop = Texas::checkCart($dbc, $cart, self::TODAY);
-		$this->assertSame(['B-1: This lot was recalled', 'F-4: Total THC is over 0.3%', 'MISSING: No Texas lot record'], $stop);
+		$this->assertSame(['GOOD: This lot was recalled', 'BAD: Total THC is over 0.3%', 'MISSING: No Texas lot record'], $stop);
 
 		Texas::log($dbc, $stop);
 		Texas::log($dbc, [], 'S1');

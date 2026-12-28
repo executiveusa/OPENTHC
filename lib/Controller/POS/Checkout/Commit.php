@@ -45,8 +45,15 @@ class Commit extends \OpenTHC\Controller\Base
 			$stop = Texas::checkCart($dbc, $Cart, Texas::today());
 			if ($stop) {
 				Texas::log($dbc, $stop);
-				_exit_html_fail(sprintf('<h1>Stop the sale [PCC-047]</h1><p>%s</p>', __h(implode('. ', $stop))), 409);
+				Session::flash('fail', 'Stop the sale. ' . implode('. ', $stop) . '.');
+				return $RES->withRedirect(sprintf('/pos?cart=%s', $Cart->id));
 			}
+		}
+
+		// Claim the cart, so a double tap can't sell it twice
+		if (empty((array)$Cart->item_list) || 1 !== $this->_container->Redis->del($Cart->key)) {
+			Session::flash('fail', 'This ticket is empty or already finished');
+			return $RES->withRedirect('/pos');
 		}
 
 		try {
@@ -58,7 +65,7 @@ class Commit extends \OpenTHC\Controller\Base
 			$Sale['guid'] = $Sale['id'];
 			$Sale['created_at'] = $dt0->format(\DateTime::RFC3339);
 			$Sale['license_id'] = $License['id'];
-			$Sale['contact_id'] = $_SESSION['Contact']['id'];
+			$Sale['contact_id'] = $_SESSION['pos-terminal-contact'] ?: $_SESSION['Contact']['id'];
 			$Sale['contact_id_client'] = $Cart->Contact->id;
 			// $Sale['agent_contact_id'] = $_SESSION['Contact']['id'];//
 			// $Sale['buyer_contact_id'] = //
@@ -67,7 +74,7 @@ class Commit extends \OpenTHC\Controller\Base
 			$Sale['meta'] = json_encode([
 				'cash_incoming' => $_POST['cash_incoming'],
 				'cash_outgoing' => $_POST['cash_outgoing'],
-				'Cart' => $Cart,
+				'Cart' => array_diff_key(get_object_vars($Cart), [ 'id_check' => 1 ]),
 				'_POST' => $_POST,
 			]);
 			$Sale->save('B2C/Sale/Create');
@@ -157,7 +164,11 @@ class Commit extends \OpenTHC\Controller\Base
 			$this->sendPickTicket($dbc, $Sale);
 
 		} catch (\Exception $e) {
-			_exit_html_fail(sprintf('<h1>Failed to Execute the Sale [PCC-123]</h1><pre>%s</pre>', __h($e->getMessage())), 500);
+			$dbc->query('ROLLBACK');
+			$Cart->save();
+			error_log($e->getMessage());
+			Session::flash('fail', 'That sale didn’t go through and your stock count hasn’t changed. Check how many are left, then try again.');
+			return $RES->withRedirect(sprintf('/pos?cart=%s', $Cart->id));
 		}
 
 		$Sale = $this->sendToCRE($Sale);

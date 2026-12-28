@@ -97,6 +97,12 @@ class Texas
 		return $stop;
 	}
 
+	static function checkInventory($dbc, string $id) : array
+	{
+		$lot = $dbc->fetchRow('SELECT * FROM texas_lot WHERE inventory_id = :i0', [ ':i0' => $id ]);
+		return self::checkLot($lot, (bool)(\OpenTHC\Config::get('texas/hold_federal') ?? true));
+	}
+
 	/**
 	 * Everything that stops this cart from being sold
 	 */
@@ -109,14 +115,12 @@ class Texas
 			$stop = self::checkBuyer($id->dob, $id->expires, $today);
 		}
 
-		$hold_federal = (bool)(\OpenTHC\Config::get('texas/hold_federal') ?? true);
 		foreach ($Cart->item_list as $item) {
 			if (floatval($item->unit_count) <= 0) {
 				continue;
 			}
-			$lot = $dbc->fetchRow('SELECT * FROM texas_lot WHERE inventory_id = :i0', [ ':i0' => $item->id ]);
-			foreach (self::checkLot($lot, $hold_federal) as $why) {
-				$stop[] = sprintf('%s: %s', $lot['lot_code'] ?? $item->id, $why);
+			foreach (self::checkInventory($dbc, $item->id) as $why) {
+				$stop[] = sprintf('%s: %s', $item->name ?? $item->id, $why);
 			}
 		}
 		return $stop;
@@ -130,7 +134,7 @@ class Texas
 		$dbc->insert('texas_sale_check', [
 			'id' => ULID::create(),
 			'license_id' => $_SESSION['License']['id'],
-			'contact_id' => $_SESSION['Contact']['id'],
+			'contact_id' => $_SESSION['pos-terminal-contact'] ?? $_SESSION['Contact']['id'],
 			'b2c_sale_id' => $b2c_sale_id,
 			'stop_list' => json_encode($stop),
 		]);

@@ -26,6 +26,10 @@ class Cart
 
 	public $Contact;
 
+	public $type;
+
+	public $base_price_total = 0;
+
 	public $id_check = null; // Texas: the ID seen for this sale
 
 	private $rdb;
@@ -63,7 +67,7 @@ class Cart
 
 	function setTaxRateData($tax_rate_data)
 	{
-		$this->tax_rate_data = $tax_rate_data;
+		$this->tax_rate_data = json_decode(json_encode($tax_rate_data));
 	}
 
 	function save()
@@ -81,71 +85,12 @@ class Cart
 
 	}
 
+	/**
+	 * Set one line. base_price, tax_total and full_price are totals for the line.
+	 */
 	function addItem(Item $b2c_item)
 	{
-		if ( ! empty($this->item_list->{ $b2c_item->id })) {
-			// Adding to Existing
-			$this->item_list->{ $b2c_item->id }->unit_count = $b2c_item->unit_count;
-			$this->updateTotals();
-			return;
-		}
-
-		// Taxes included in Price already
-		if ($this->tax_rate_data->tax_included) {
-
-			$total_price_want = $b2c_item->unit_price;
-
-			// Do Back-Calc
-			$tax_rate_list = [];
-			foreach ($this->tax_rate_data->tax_rate_list as $tax_ulid => $tax_rate) {
-				$tax_rate_list[] = $tax_rate->rate;
-			}
-
-			$tax_vector = 1 + array_sum($tax_rate_list);
-			$tax_vector_inverse = 1 / $tax_vector;
-
-			$b2c_item->base_price = $b2c_item->unit_price * $tax_vector_inverse;
-			$b2c_item->base_price = round($b2c_item->base_price, 2);
-
-			// Add Taxes
-			$b2c_item->tax_rate_data = new \stdClass();
-			foreach ($this->tax_rate_data->tax_rate_list as $tax_ulid => $tax_rate) {
-
-				$trd_item = new \stdClass();
-				$trd_item->id = $tax_ulid;
-				$trd_item->name = $tax_rate->name;
-				$trd_item->rate = $tax_rate->rate;
-				$trd_item->amount = round($b2c_item->base_price * $tax_rate->rate, 2);
-
-				// Legacy Names
-				$trd_item->tax_rate = $trd_item->rate; // v0
-				$trd_item->tax_amount = $trd_item->amount; // v0
-
-				$b2c_item->tax_rate_data->{ $tax_ulid } = $trd_item;
-
-				$b2c_item->tax_total += $trd_item->amount;
-			}
-
-			$b2c_item->base_price = $total_price_want - $b2c_item->tax_total;
-
-			$b2c_item->full_price = ($b2c_item->base_price + $b2c_item->tax_total) * $b2c_item->unit_count;
-			$b2c_item->full_price = round($b2c_item->full_price, 2);
-
-			if ($b2c_item->full_price != $total_price_want) {
-				// Need to Apply Some Rounding Here!
-				throw new \Exception('Price Tax Calculation Failure');
-			}
-
-		} else {
-			foreach ($this->tax_rate_data->tax_rate_list as $tax_ulid => $tax_rate) {
-				$tax_amount = $b2c_item->unit_price_total * $tax_rate;
-				$b2c_item->tax_rate_data->{$tax_ulid} = $tax_amount;
-				$b2c_item->tax_total += $tax_amount;
-			}
-		}
-
 		$this->item_list->{ $b2c_item->id } = $b2c_item;
-
 		$this->updateTotals();
 	}
 
@@ -156,32 +101,52 @@ class Cart
 	}
 
 	/**
-	 * Update Cart Totals
+	 * Tax is worked out on the whole ticket, then shared over the lines,
+	 * so the lines always add up to the total.
 	 */
 	protected function updateTotals()
 	{
-		$this->item_count       = 0;
-		$this->base_price_total = 0;
-		$this->unit_count       = 0;
-		$this->unit_price_total = 0;
-		$this->tax_total        = 0;
-		$this->full_price       = 0;
-
-		foreach ($this->item_list as $oid => $obj) {
-
-			$this->item_count++;
-			$this->unit_count       += $obj->unit_count;
-
-			$this->base_price_total += ($obj->base_price * $obj->unit_count);
-			$this->unit_price_total += ($obj->unit_price * $obj->unit_count);
-
-			$this->tax_total        += ($obj->tax_total * $obj->unit_count);
-			$this->full_price       += ($obj->full_price * $obj->unit_count);
+		$tax_list = (array)($this->tax_rate_data->tax_rate_list ?? []);
+		$tax_included = ! empty($this->tax_rate_data->tax_included);
+		$rate_sum = 0;
+		foreach ($tax_list as $tax) {
+			$rate_sum += $tax->rate;
 		}
 
-		$this->unit_price_total = round($this->unit_price_total, 2);
-		$this->tax_total  = round($this->tax_total, 2);
-		$this->full_price = round($this->full_price, 2);
+		$this->item_count = 0;
+		$this->unit_count = 0;
+		$this->unit_price_total = 0;
+		$this->base_price_total = 0;
+		$this->tax_total = 0;
+		$this->full_price = 0;
 
+		$run = 0;
+		$run_tax = [];
+		foreach ($this->item_list as $obj) {
+
+			$line = round($obj->unit_price * $obj->unit_count, 2);
+			$run += $line;
+			$base = $tax_included ? ($run / (1 + $rate_sum)) : $run;
+
+			$obj->unit_price_total = sprintf('%0.2f', $line);
+			$obj->tax_rate_data = new \stdClass();
+			$obj->tax_total = 0;
+			foreach ($tax_list as $id => $tax) {
+				$sum = round($base * $tax->rate, 2);
+				$amount = round($sum - ($run_tax[$id] ?? 0), 2);
+				$run_tax[$id] = $sum;
+				$obj->tax_rate_data->{ $id } = (object)[ 'id' => $id, 'name' => $tax->name, 'rate' => $tax->rate, 'amount' => $amount ];
+				$obj->tax_total = round($obj->tax_total + $amount, 2);
+			}
+			$obj->full_price = $tax_included ? $line : round($line + $obj->tax_total, 2);
+			$obj->base_price = round($obj->full_price - $obj->tax_total, 2);
+
+			$this->item_count++;
+			$this->unit_count += $obj->unit_count;
+			$this->unit_price_total = round($this->unit_price_total + $line, 2);
+			$this->base_price_total = round($this->base_price_total + $obj->base_price, 2);
+			$this->tax_total = round($this->tax_total + $obj->tax_total, 2);
+			$this->full_price = round($this->full_price + $obj->full_price, 2);
+		}
 	}
 }

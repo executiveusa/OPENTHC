@@ -23,7 +23,12 @@ if ( ! \OpenTHC\Config::init(APP_ROOT) ) {
 define('OPENTHC_SERVICE_ID', \OpenTHC\Config::get('openthc/pos/id'));
 define('OPENTHC_SERVICE_ORIGIN', \OpenTHC\Config::get('openthc/pos/origin'));
 
-_error_handler_init();
+if (\OpenTHC\Config::get('auth/local')) {
+	// The libraries target PHP 7.4. On PHP 8 their old notices became warnings, so log real errors only.
+	error_reporting(E_ALL & ~ (E_NOTICE | E_WARNING | E_DEPRECATED | E_USER_DEPRECATED));
+} else {
+	_error_handler_init();
+}
 
 /**
  * Database Connection

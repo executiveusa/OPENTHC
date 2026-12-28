@@ -23,7 +23,7 @@ require_once(dirname(dirname(__FILE__)) . '/boot.php');
 
 // Slim Application
 $cfg = [];
-$cfg['debug'] = true;
+$cfg['debug'] = empty(\OpenTHC\Config::get('auth/local'));
 $app = new \OpenTHC\App($cfg);
 
 
@@ -147,10 +147,26 @@ $app->get('/test/peripheral', 'OpenTHC\POS\Controller\Test:peripheral');
 // 	->add('OpenTHC\Middleware\Session');
 
 
+// Texas: today, stock, checks
+$app->group('/texas', function() {
+	$this->get('', 'OpenTHC\POS\Controller\Texas:today');
+	$this->get('/stock', 'OpenTHC\POS\Controller\Texas:stock');
+	$this->post('/stock', 'OpenTHC\POS\Controller\Texas:stock_post');
+	$this->get('/checks', 'OpenTHC\POS\Controller\Texas:checks');
+})
+	->add('OpenTHC\POS\Middleware\Auth')
+	->add('OpenTHC\Middleware\Session');
+
+
 // Authentication
 $app->group('/auth', function() {
 	$this->get('', 'OpenTHC\POS\Controller\Auth\oAuth2\Open');
-	$this->get('/open', 'OpenTHC\POS\Controller\Auth\oAuth2\Open');
+	if (\OpenTHC\Config::get('auth/local')) {
+		$this->get('/open', 'OpenTHC\POS\Controller\Auth\Local');
+		$this->post('/open', 'OpenTHC\POS\Controller\Auth\Local:post');
+	} else {
+		$this->get('/open', 'OpenTHC\POS\Controller\Auth\oAuth2\Open');
+	}
 	$this->get('/back', 'OpenTHC\POS\Controller\Auth\oAuth2\Back');
 	$this->get('/init', 'OpenTHC\POS\Controller\Auth\Init');
 	$this->get('/pick/license', 'OpenTHC\POS\Controller\Auth\Pick:license');

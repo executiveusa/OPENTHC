@@ -5,6 +5,8 @@
  * SPDX-License-Identifier: MIT
  */
 
+$this->layout_file = sprintf('%s/view/_layout/html-pos.php', APP_ROOT);
+
 // Contact Picker
 if (empty($_GET['c'])) {
 	?>

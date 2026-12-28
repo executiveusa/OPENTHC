@@ -409,14 +409,15 @@ function _draw_inventory_list($res)
 
 		//$I = new Inventory($rec);
 		$rec['name'] = sprintf('%s / %s', $rec['product_name'], $rec['variety_name']);
-		$rec['name'] = trim($rec['name'], '/');
+		$rec['name'] = trim($rec['name'], '/ ');
 
 		if ($pt_x != $rec['product_type_id']) {
 			echo '<h3>' . __h($rec['product_type_name']) . '</h3>';
 		}
 		$pt_x = $rec['product_type_id'];
 
-		echo '<div class="inv-item row"';
+		$why = \OpenTHC\POS\Texas::applies() ? \OpenTHC\POS\Texas::checkInventory(_dbc($_SESSION['dsn']), $rec['id']) : [];
+		echo '<div class="inv-item row' . ($why ? ' stop' : '') . '"';
 		echo ' data-id="' . $rec['id'] . '"';
 		echo ' data-name="' . substr($rec['guid'], -4) . ': ' . __h($rec['name']) . '"';
 		echo ' data-count="' . sprintf('%d', $rec['qty']) . '"';
@@ -427,8 +428,11 @@ function _draw_inventory_list($res)
 		echo '<div class="col-md-7">';
 		echo '<h4>';
 		printf('<code>%s</code> %s', substr($rec['guid'], -4), __h($rec['name']));
-		printf(' <small>[%d]</small>', $rec['qty']);
+		printf(' <small>%d left</small>', $rec['qty']);
 		echo '</h4>';
+		if ($why) {
+			printf('<p>%s</p>', __h(implode('. ', $why)));
+		}
 		echo '</div>';
 
 		echo '<div class="col-md-2">';

@@ -8,6 +8,11 @@ namespace OpenTHC\POS\Cart;
 class Item
 {
 	// public $item_count       = 0;
+	public $id;
+	public $name;
+	public $weight;
+	public $unit_price       = 0;
+	public $base_price       = 0;
 	public $unit_count       = 0;
 	public $unit_price_total = 0;
 	public $tax_rate_data    = [];

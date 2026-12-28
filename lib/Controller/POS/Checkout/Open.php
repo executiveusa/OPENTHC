@@ -34,16 +34,17 @@ class Open extends \OpenTHC\Controller\Base
 	 */
 	function post($REQ, $RES, $ARG)
 	{
+		// Texas has one way in: an ID check
+		if (Texas::applies()) {
+			return $this->texas_id($RES);
+		}
+
 		switch ($_POST['a']) {
 			case 'client-contact-commit':
 				return $this->contact_commit($RES);
 			case 'client-contact-search':
 				return $this->contact_search($RES);
 			case 'client-contact-skip':
-				if (Texas::applies()) {
-					Session::flash('fail', 'Texas requires an ID check on every sale');
-					return $RES->withRedirect('/pos');
-				}
 				$Cart = new \OpenTHC\POS\Cart($this->_container->Redis); // , $_GET['cart']);
 				$Cart->type = $_POST['pos-cart-type'];
 				$Cart->setTaxRateData( $this->loadTaxRateInfo() );
@@ -69,7 +70,6 @@ class Open extends \OpenTHC\Controller\Base
 					Session::flash('info', 'New Contact! Please add necessary details');
 				};
 				$Cart->Contact = $Contact1->toArray();
-				$Cart->id_check = null;
 				$Cart->save();
 				return $RES->withRedirect(sprintf('/pos?cart=%s', $Cart->id));
 				break;
@@ -80,26 +80,39 @@ class Open extends \OpenTHC\Controller\Base
 	}
 
 	/**
+	 * Check the ID for this sale. The cart keeps the dates for the check at payment
+	 * and expires within a day. The customer list gets nothing.
+	 */
+	private function texas_id($RES)
+	{
+		$today = Texas::today();
+		$stop = Texas::checkBuyer($_POST['dob'] ?? '', $_POST['expires'] ?? '', $today);
+		if ($stop) {
+			Texas::log($this->_container->DB, $stop);
+			Session::flash('fail', 'Stop the sale. ' . implode('. ', $stop) . '.');
+			return $RES->withRedirect('/pos');
+		}
+
+		$Cart = new \OpenTHC\POS\Cart($this->_container->Redis);
+		$Cart->type = 'REC';
+		$Cart->setTaxRateData( $this->loadTaxRateInfo() );
+		$Cart->Contact = [ 'id' => '018NY6XC00C0NTACT000WALK1N', 'stat' => 200, 'fullname' => 'ID checked' ];
+		$Cart->id_check = [
+			'date' => $today,
+			'dob' => Texas::date($_POST['dob']),
+			'expires' => Texas::date($_POST['expires']),
+		];
+		$Cart->save();
+
+		return $RES->withRedirect(sprintf('/pos?cart=%s', $Cart->id));
+	}
+
+	/**
 	 * Commit the Contact
 	 */
 	function contact_commit($RES)
 	{
 		$Cart = new \OpenTHC\POS\Cart($this->_container->Redis, $_GET['cart']);
-		if (Texas::applies()) {
-			$today = Texas::today();
-			$stop = Texas::checkBuyer($_POST['client-contact-dob'], $_POST['client-contact-id-expires'], $today);
-			if ($stop) {
-				Texas::log($this->_container->DB, $stop);
-				Session::flash('fail', 'Stop the sale: ' . implode('. ', $stop));
-				return $RES->withRedirect(sprintf('/pos?cart=%s', $Cart->id));
-			}
-			$Cart->id_check = [
-				'date' => $today,
-				'dob' => Texas::date($_POST['client-contact-dob']),
-				'expires' => Texas::date($_POST['client-contact-id-expires']),
-			];
-		}
-
 		$Contact = new Contact($this->_container->DB, $Cart->Contact->id);
 
 		$Contact['stat'] = Contact::STAT_LIVE;
@@ -248,7 +261,6 @@ class Open extends \OpenTHC\Controller\Base
 
 		$Cart->type = $_POST['pos-cart-type'];
 		$Cart->Contact = $Contact->toArray();
-		$Cart->id_check = null;
 		$Cart->save();
 
 		return $RES->withRedirect(sprintf('/pos?cart=%s', $Cart->id));

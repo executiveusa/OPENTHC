@@ -15,6 +15,8 @@ use OpenTHC\Contact;
 
 class Ajax extends \OpenTHC\Controller\Base
 {
+	use \OpenTHC\POS\Feature\LoadTaxRateInfo;
+
 	/**
 	 *
 	 */
@@ -134,17 +136,42 @@ class Ajax extends \OpenTHC\Controller\Base
 		$b2c_cart = json_decode($b2c_cart);
 
 		$Cart = new \OpenTHC\POS\Cart($this->_container->Redis, $b2c_cart->id);
+		$Cart->setTaxRateData($this->loadTaxRateInfo());
 
+		$stop = [];
 		foreach ($b2c_cart->item_list as $b2c_item) {
 
-			$b2c_item = new \OpenTHC\POS\Cart\Item($b2c_item);
-
-			if ($b2c_item->unit_count <= 0) {
+			$unit_count = floatval($b2c_item->unit_count);
+			if ($unit_count <= 0) {
 				$Cart->delItem($b2c_item->id);
 				continue;
 			}
 
-			$Cart->addItem($b2c_item);
+			// Names and prices come from the shop's stock, never from the browser
+			$inv = $this->_container->DB->fetchRow('SELECT * FROM inventory_full WHERE license_id = :l0 AND id = :i0 AND stat = 200', [
+				':l0' => $_SESSION['License']['id'],
+				':i0' => $b2c_item->id,
+			]);
+			if (empty($inv['id'])) {
+				continue;
+			}
+
+			if (\OpenTHC\POS\Texas::applies()) {
+				$why = \OpenTHC\POS\Texas::checkInventory($this->_container->DB, $inv['id']);
+				if ($why) {
+					$Cart->delItem($inv['id']);
+					$stop[$inv['id']] = sprintf('%s: %s.', $inv['product_name'], implode('. ', $why));
+					continue;
+				}
+			}
+
+			$Cart->addItem(new \OpenTHC\POS\Cart\Item([
+				'id' => $inv['id'],
+				'name' => trim(sprintf('%s %s', $inv['product_name'], $inv['variety_name'])),
+				'weight' => $inv['package_unit_qom'],
+				'unit_count' => min($unit_count, floatval($inv['qty'])),
+				'unit_price' => $inv['sell'],
+			]));
 
 		}
 
@@ -152,7 +179,7 @@ class Ajax extends \OpenTHC\Controller\Base
 
 		$ret = [
 			'data' => $Cart,
-			'meta' => [],
+			'meta' => [ 'stop' => $stop ],
 		];
 
 		// Now Create the HTML for the Whole Cart

@@ -55,6 +55,11 @@ $body = <<<HTML
 </div>
 
 
+<div class="d-flex flex-wrap mb-2">
+	<div class="p-1 flex-fill"><button class="btn btn-lg btn-outline-secondary w-100 pp-other" data-type="card" type="button">Card on our reader</button></div>
+	<div class="p-1 flex-fill"><button class="btn btn-lg btn-outline-secondary w-100 pp-other" data-type="transfer" type="button">Zelle or bank transfer</button></div>
+</div>
+
 <div class="row">
 	<div class="col-md-6">
 		<div class="alert alert-secondary" id="amount-paid-wrap" style="font-size:28px; margin: 0;">
@@ -79,14 +84,14 @@ HTML;
 $foot = <<<HTML
 <button class="btn btn-lg btn-warning" id="pos-pay-undo" type="button"><i class="fas fa-undo"></i> Undo</button>
 <button class="btn btn-lg btn-primary" disabled id="pos-payment-commit" name="a" type="submit" value="pos-done">
-	<i class="fas fa-check-square"></i> Commit
+	<i class="fas fa-check-square"></i> Finish sale
 </button>
 HTML;
 
 
 echo $this->block('modal.php', [
 	'modal_id' => 'pos-modal-payment',
-	'modal_title' => 'Checkout :: Payment :: Cash',
+	'modal_title' => 'Take payment',
 	'body' => $body,
 	'foot' => $foot,
 ]);
