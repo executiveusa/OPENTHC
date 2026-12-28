@@ -4,10 +4,15 @@ set -eu
 export PGHOST=db PGUSER=smoke PGDATABASE=smoke PGPASSWORD="$SMOKE_SQL_PASS"
 
 one() {
-	name="smoke-$(date +%Y-%m-%d-%H%M%S).dump"
-	pg_dump -Fc -f "/backups/.part"
-	pg_restore -l /backups/.part >/dev/null # a file that can't be read is not a backup
-	mv /backups/.part "/backups/$name"
+	part="/backups/.part-$$-$(hostname)"
+	trap 'rm -f "$part"' EXIT
+	pg_dump -Fc -f "$part"
+	pg_restore -l "$part" >/dev/null # a file that can't be read is not a backup
+	# Never write over another backup, even one made in the same second
+	while name="smoke-$(date +%Y-%m-%d-%H%M%S).dump"; ! ln "$part" "/backups/$name" 2>/dev/null; do
+		[ -e "/backups/$name" ] || { echo "Can't write to the backups folder" >&2; exit 1; }
+		sleep 1
+	done
 	chmod 600 "/backups/$name"
 	find /backups -name 'smoke-*.dump' -mtime "+${SMOKE_BACKUP_DAYS:-30}" -delete
 	psql -qc "INSERT INTO base_option (key, val) VALUES ('texas/backup_at', to_jsonb(now())) ON CONFLICT (key) DO UPDATE SET val = EXCLUDED.val"

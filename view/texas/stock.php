@@ -8,7 +8,7 @@ $hemp = $e['has_hemp'] ?? null;
 $tab = [ '' => 'All', 'new' => 'Hemp or not', 'fix' => 'Can’t be sold', 'low' => '3 or fewer' ];
 ?>
 <div class="cols<?= $e ? '' : ' list-first' ?>">
-<form method="post" action="/texas/stock" class="edit"><h1><?= $e ? 'Change this product' : 'Add a product' ?></h1><?php require __DIR__ . '/_csrf.php'; ?><input name="id" type="hidden" value="<?= $v('id') ?>">
+<form method="post" action="/texas/stock" class="edit" enctype="multipart/form-data"><h1><?= $e ? 'Change this product' : 'Add a product' ?></h1><?php require __DIR__ . '/_csrf.php'; ?><input name="id" type="hidden" value="<?= $v('id') ?>">
 <label for="name">Product</label><input id="name" name="name" required maxlength="160" value="<?= $v('product_name') ?>">
 <label for="type">Kind</label><input id="type" name="type" list="types" maxlength="60" value="<?= $v('product_type_name') ?>"><datalist id="types"><?php foreach ($data['type_list'] as $t) { printf('<option value="%s">', __h($t['name'])); } ?></datalist>
 <div class="two"><div><label for="sell">Price</label><input id="sell" name="sell" required inputmode="decimal" value="<?= $v('sell') ?>"></div><div><label for="qty">How many</label><input id="qty" name="qty" required inputmode="decimal" value="<?= $f('qty') ?>"></div></div>
@@ -17,7 +17,9 @@ $tab = [ '' => 'All', 'new' => 'Hemp or not', 'fix' => 'Can’t be sold', 'low' 
 <label class="tick"><input type="radio" name="has_hemp" value="yes" required<?= true === $hemp ? ' checked' : '' ?>> Yes</label>
 <label class="tick"><input type="radio" name="has_hemp" value="no"<?= false === $hemp ? ' checked' : '' ?>> No</label></fieldset>
 <div class="lab"><label for="lot">Lot number</label><input id="lot" name="lot_code" maxlength="64" value="<?= $v('guid') ?>">
-<label for="coa">Link to the lab report</label><input id="coa" name="coa_url" type="url" value="<?= $v('coa_url') ?>">
+<label for="cf">Lab report, as a PDF or photo</label><input accept="application/pdf,image/jpeg,image/png" id="cf" name="coa_file" type="file"><?php if ( ! empty($e['coa_file'])) { ?><p><a href="/texas/coa?id=<?= $v('id') ?>">See the one on file</a></p><?php } ?>
+<label for="coa">Or a link to it</label><input id="coa" name="coa_url" type="url" value="<?= $v('coa_url') ?>">
+<label for="cx">Date the lab report expires</label><input id="cx" name="coa_expires" type="date" value="<?= $v('coa_expires') ?>">
 <p>Copy these from the lab report. If it says none was found, enter 0.</p>
 <div class="two"><div><label for="d9">Delta-9 THC, %</label><input id="d9" name="d9_pct" inputmode="decimal" value="<?= $f('d9_pct') ?>"></div><div><label for="thca">THCA, %</label><input id="thca" name="thca_pct" inputmode="decimal" value="<?= $f('thca_pct') ?>"></div></div>
 <label for="mg">Total THC in the whole package, mg</label><input id="mg" name="thc_mg_container" inputmode="decimal" value="<?= $f('thc_mg_container') ?>">

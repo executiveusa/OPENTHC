@@ -20,6 +20,9 @@ class Settings extends Base
 			'local_tax' => "/$l0/b2c-item-price-adjust/" . self::LOCAL_TAX,
 			'receipt_head' => "/$l0/receipt/head",
 			'receipt_foot' => "/$l0/receipt/foot",
+			'legal_name' => 'texas/legal_name',
+			'address' => 'texas/address',
+			'dshs_expires' => 'texas/dshs_expires',
 			'discount_max' => 'texas/discount_max',
 			'hold_federal' => 'texas/hold_federal',
 		];
@@ -71,7 +74,11 @@ class Settings extends Base
 		}
 
 		$Company = new \OpenTHC\Company($dbc, $_SESSION['Company']);
+		$exp = \OpenTHC\POS\Texas::date($_POST['dshs_expires'] ?? '');
 		$val = $num + [
+			'legal_name' => mb_substr(trim($_POST['legal_name'] ?? ''), 0, 120),
+			'address' => mb_substr(trim($_POST['address'] ?? ''), 0, 200),
+			'dshs_expires' => $exp ?: '',
 			'receipt_head' => mb_substr(trim($_POST['receipt_head'] ?? ''), 0, 400),
 			'receipt_foot' => mb_substr(trim($_POST['receipt_foot'] ?? ''), 0, 400),
 			'hold_federal' => ! empty($_POST['hold_federal']),

@@ -4,7 +4,9 @@ $v = fn($k) => __h((string)($data[$k] ?? ''));
 ?>
 <div class="cols even"><form method="post"><h1>Shop</h1><?php require __DIR__ . '/_csrf.php'; ?>
 <label for="name">Shop name</label><input id="name" name="name" required maxlength="80" value="<?= $v('name') ?>">
-<label for="code">DSHS registration number</label><input id="code" name="code" maxlength="40" value="<?= $v('code') ?>">
+<label for="ln">Legal name of the business</label><input id="ln" name="legal_name" maxlength="120" value="<?= $v('legal_name') ?>">
+<label for="ad">Shop address</label><input id="ad" name="address" maxlength="200" value="<?= $v('address') ?>">
+<div class="two"><div><label for="code">DSHS registration number</label><input id="code" name="code" maxlength="40" value="<?= $v('code') ?>"></div><div><label for="dx">Registration expires</label><input id="dx" name="dshs_expires" type="date" value="<?= $v('dshs_expires') ?>"></div></div>
 <div class="two"><div><label for="st">State sales tax, %</label><input id="st" name="state_tax" inputmode="decimal" required value="<?= $v('state_tax') ?>"></div><div><label for="lt">Local sales tax, %</label><input id="lt" name="local_tax" inputmode="decimal" required value="<?= $v('local_tax') ?>"></div></div>
 <label for="dm">Biggest discount a cashier can give, %</label><input id="dm" name="discount_max" inputmode="decimal" required value="<?= $v('discount_max') ?>">
 <label for="rh">Top of the receipt, such as your address and phone</label><textarea id="rh" name="receipt_head" maxlength="400" rows="3"><?= $v('receipt_head') ?></textarea>

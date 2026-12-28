@@ -44,3 +44,28 @@ CREATE TABLE IF NOT EXISTS texas_refund_item (
 	restocked boolean NOT NULL
 );
 CREATE INDEX IF NOT EXISTS texas_refund_item_sale_item ON texas_refund_item (b2c_sale_item_id);
+
+ALTER TABLE texas_lot ADD COLUMN IF NOT EXISTS coa_expires date;
+
+-- The lab reports themselves, because links stop working. A new upload is added, never written over: keep three years.
+CREATE TABLE IF NOT EXISTS texas_lot_file (
+	id varchar(26) PRIMARY KEY,
+	created_at timestamptz NOT NULL DEFAULT now(),
+	inventory_id varchar(26) NOT NULL,
+	lot_code varchar(64) NOT NULL,
+	mime text NOT NULL,
+	body bytea NOT NULL
+);
+CREATE INDEX IF NOT EXISTS texas_lot_file_inventory ON texas_lot_file (inventory_id, created_at);
+
+-- What was handed over, when and by whom. The hash shows if a copy was changed later.
+CREATE TABLE IF NOT EXISTS texas_packet (
+	id varchar(26) PRIMARY KEY,
+	created_at timestamptz NOT NULL DEFAULT now(),
+	license_id varchar(26) NOT NULL,
+	contact_id varchar(26),
+	recipient text NOT NULL,
+	month_count int NOT NULL,
+	over_federal int NOT NULL,
+	sha256 text NOT NULL
+);

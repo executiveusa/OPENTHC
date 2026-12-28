@@ -37,7 +37,7 @@ $body_class_list[] = sprintf('m1-%s', $m1_mode);
 <link rel="stylesheet" href="/css/main.css">
 <link rel="stylesheet" href="/css/smoke-os.css">
 
-<title><?= __h(strip_tags($this->data['Page']['title'])) ?> | Smoke OS</title>
+<title><?= __h(strip_tags($this->data['Page']['title'])) ?> | Hightower</title>
 </head>
 <body class="<?= implode(' ', $body_class_list) ?>" data-menu-left-mode="<?= $m1_mode ?>">
 <?= $this->block('body-head.php') ?>

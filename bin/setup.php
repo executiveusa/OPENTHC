@@ -64,7 +64,7 @@ if (isset($opt['demo'])) {
 		if (null === $coa) {
 			continue;
 		}
-		$dbc->insert('texas_lot', [ 'id' => ULID::create(), 'inventory_id' => $i0, 'lot_code' => $lot, 'coa_url' => $coa ? "https://example.com/$lot.pdf" : null, 'd9_pct' => $d9, 'thca_pct' => $thca, 'thc_mg_container' => $mg, 'delta8_added' => $d8 ? 't' : 'f', 'recalled_at' => $recall ? date('c') : null ]);
+		$dbc->insert('texas_lot', [ 'id' => ULID::create(), 'inventory_id' => $i0, 'lot_code' => $lot, 'coa_url' => $coa ? "https://example.com/$lot.pdf" : null, 'coa_expires' => $coa ? date('Y-m-d', strtotime('+6 months')) : null, 'd9_pct' => $d9, 'thca_pct' => $thca, 'thc_mg_container' => $mg, 'delta8_added' => $d8 ? 't' : 'f', 'recalled_at' => $recall ? date('c') : null ]);
 	}
 }
 $dbc->query('COMMIT');

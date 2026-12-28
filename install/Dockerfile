@@ -1,4 +1,4 @@
-# Smoke OS, one shop on one server. Build from the top folder: docker build -f install/Dockerfile .
+# The Hightower register, one shop on one server. Build from the top folder: docker build -f install/Dockerfile .
 ARG BASE=ubuntu:24.04
 
 FROM ${BASE} AS build

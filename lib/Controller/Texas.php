@@ -15,7 +15,7 @@ use OpenTHC\POS\Texas as Rule;
 class Texas extends Texas\Base
 {
 	const STOCK = <<<SQL
-	SELECT f.id, f.guid, f.product_name, f.product_type_name, f.qty, f.sell, f.product_id, f.barcode, f.has_hemp, t.lot_code, t.coa_url, t.d9_pct, t.thca_pct, t.thc_mg_container, t.delta8_added, t.recalled_at
+	SELECT f.id, f.guid, f.product_name, f.product_type_name, f.qty, f.sell, f.product_id, f.barcode, f.has_hemp, t.lot_code, t.coa_expires, EXISTS (SELECT 1 FROM texas_lot_file x WHERE x.inventory_id = f.id AND x.lot_code = t.lot_code) AS coa_file, t.coa_url, t.d9_pct, t.thca_pct, t.thc_mg_container, t.delta8_added, t.recalled_at
 	FROM inventory_full f LEFT JOIN texas_lot t ON t.inventory_id = f.id
 	WHERE f.license_id = :l0
 	SQL;
@@ -156,6 +156,16 @@ class Texas extends Texas\Base
 		if (null === $num('qty')) { $bad[] = 'Add how many you have'; }
 		if ( ! $num('sell')) { $bad[] = 'Add a price'; }
 		if ($coa && ! preg_match('#^https?://#i', $coa)) { $bad[] = 'The lab report link must start with https://'; }
+		$exp = Rule::date($_POST['coa_expires'] ?? '');
+		if ('' !== trim($_POST['coa_expires'] ?? '') && ! $exp) { $bad[] = 'Check the date the lab report expires'; }
+		$file = $_FILES['coa_file'] ?? [];
+		$mime = '';
+		if (UPLOAD_ERR_NO_FILE !== ($file['error'] ?? UPLOAD_ERR_NO_FILE)) {
+			if (UPLOAD_ERR_OK === $file['error']) {
+				$mime = (new \finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
+			}
+			if ( ! isset(Texas\Packet::EXT[$mime])) { $bad[] = 'The lab report must be a PDF or a photo under 8 MB'; }
+		}
 		if ($bad) {
 			Session::flash('fail', implode('. ', $bad) . '.');
 			return $RES->withRedirect('/texas/stock' . ($id ? '?id=' . rawurlencode($id) : ''));
@@ -170,7 +180,7 @@ class Texas extends Texas\Base
 			}
 			$inv = [ 'guid' => $lot, 'qty' => $num('qty'), 'sell' => $num('sell') ];
 			$fact = [
-				'lot_code' => $lot, 'coa_url' => $coa ?: null, 'd9_pct' => $num('d9_pct'), 'thca_pct' => $num('thca_pct'),
+				'lot_code' => $lot, 'coa_url' => $coa ?: null, 'coa_expires' => $exp ?: null, 'd9_pct' => $num('d9_pct'), 'thca_pct' => $num('thca_pct'),
 				'thc_mg_container' => $num('thc_mg_container'), 'delta8_added' => empty($_POST['delta8_added']) ? 'f' : 't',
 			];
 			if ($id) {
@@ -186,6 +196,11 @@ class Texas extends Texas\Base
 				$dbc->update('texas_lot', $fact, [ 'inventory_id' => $id ]);
 			} else {
 				$dbc->insert('texas_lot', $fact + [ 'id' => ULID::create(), 'inventory_id' => $id ]);
+			}
+			if ($mime) {
+				$dbc->query("INSERT INTO texas_lot_file (id, inventory_id, lot_code, mime, body) VALUES (:t0, :i0, :g0, :m0, decode(:b0, 'base64'))", [
+					':t0' => ULID::create(), ':i0' => $id, ':g0' => $lot, ':m0' => $mime, ':b0' => base64_encode(file_get_contents($file['tmp_name'])),
+				]);
 			}
 			$dbc->query('COMMIT');
 			Session::flash('info', 'Saved.');

@@ -169,6 +169,9 @@ $app->group('/texas', function() {
 	$this->get('/stock', 'OpenTHC\POS\Controller\Texas:stock');
 	$this->post('/stock', 'OpenTHC\POS\Controller\Texas:stock_post');
 	$this->get('/checks', 'OpenTHC\POS\Controller\Texas:checks');
+	$this->get('/coa', 'OpenTHC\POS\Controller\Texas\Packet:coa');
+	$this->get('/packet', 'OpenTHC\POS\Controller\Texas\Packet');
+	$this->post('/packet', 'OpenTHC\POS\Controller\Texas\Packet:post');
 	$this->get('/import', 'OpenTHC\POS\Controller\Texas\Import');
 	$this->post('/import', 'OpenTHC\POS\Controller\Texas\Import:post');
 	$this->get('/sale', 'OpenTHC\POS\Controller\Texas\Sale');

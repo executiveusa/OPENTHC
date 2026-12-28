@@ -78,8 +78,12 @@ class Texas
 		if ($lot['recalled_at']) {
 			$stop[] = 'This lot was recalled';
 		}
-		if (empty($lot['coa_url'])) {
+		if (empty($lot['coa_url']) && empty($lot['coa_file'])) {
 			$stop[] = 'No lab report on file';
+		} elseif (empty($lot['coa_expires'])) {
+			$stop[] = 'Add the date the lab report expires';
+		} elseif ($lot['coa_expires'] < self::today()) { // 25 TAC 300.301: an expired report isn't valid
+			$stop[] = 'The lab report has expired';
 		}
 		if ($lot['delta8_added']) {
 			$stop[] = 'Delta-8 is a controlled substance in Texas';
@@ -115,7 +119,7 @@ class Texas
 
 	static function checkInventory($dbc, string $id) : array
 	{
-		$rec = $dbc->fetchRow('SELECT p.has_hemp, t.* FROM inventory i JOIN product p ON p.id = i.product_id LEFT JOIN texas_lot t ON t.inventory_id = i.id WHERE i.id = :i0', [ ':i0' => $id ]);
+		$rec = $dbc->fetchRow('SELECT p.has_hemp, t.*, EXISTS (SELECT 1 FROM texas_lot_file x WHERE x.inventory_id = i.id AND x.lot_code = t.lot_code) AS coa_file FROM inventory i JOIN product p ON p.id = i.product_id LEFT JOIN texas_lot t ON t.inventory_id = i.id WHERE i.id = :i0', [ ':i0' => $id ]);
 		return self::checkProduct($rec['has_hemp'] ?? null, empty($rec['lot_code']) ? null : $rec, self::holdFederal($dbc));
 	}
 
