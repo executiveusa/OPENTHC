@@ -73,6 +73,13 @@ ob_start();
 </div>
 
 
+<?php
+if (\OpenTHC\POS\Texas::applies()) {
+	echo _input_group('ID Expires:', 'client-contact-id-expires', 'MM/DD/YYYY or YYYY-MM-DD', '');
+}
+?>
+
+
 <!-- <div class="input-group input-group-lg mb-4">
 	<div class="input-group-text">Patient ID:</div>
 	<input autocomplete="off"
@@ -112,7 +119,7 @@ $foot = implode(' ', $foot);
 
 ?>
 
-<form action="/pos/checkout/open" autocomplete="off" method="post">
+<form action="/pos/checkout/open?cart=<?= __h($data['cart']->id) ?>" autocomplete="off" method="post">
 <div class="container mt-4">
 	<?= _draw_html_card($head, $body, $foot) ?>
 </div>

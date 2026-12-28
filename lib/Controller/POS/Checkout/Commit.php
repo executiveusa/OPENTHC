@@ -11,6 +11,7 @@ use Edoceo\Radix\Session;
 use Edoceo\Radix\ULID;
 
 use OpenTHC\Contact;
+use OpenTHC\POS\Texas;
 
 class Commit extends \OpenTHC\Controller\Base
 {
@@ -39,6 +40,14 @@ class Commit extends \OpenTHC\Controller\Base
 
 		$Company = new \OpenTHC\Company($dbc, $_SESSION['Company']);
 		$License = new \OpenTHC\License($dbc, $_SESSION['License']['id']);
+
+		if (Texas::applies()) {
+			$stop = Texas::checkCart($dbc, $Cart, Texas::today());
+			if ($stop) {
+				Texas::log($dbc, $stop);
+				_exit_html_fail(sprintf('<h1>Stop the sale [PCC-047]</h1><p>%s</p>', __h(implode('. ', $stop))), 409);
+			}
+		}
 
 		try {
 
@@ -139,6 +148,10 @@ class Commit extends \OpenTHC\Controller\Base
 			$Sale['base_price'] = $b2c_base_price;
 			$Sale['full_price'] = $b2c_full_price; // $Sale['base_price'] + $b2c_item_adjust_total;
 			$Sale->save('B2C/Sale/Commit');
+
+			if (Texas::applies()) {
+				Texas::log($dbc, [], $Sale['id']);
+			}
 
 			// Send Pick Ticket for This Item
 			$this->sendPickTicket($dbc, $Sale);

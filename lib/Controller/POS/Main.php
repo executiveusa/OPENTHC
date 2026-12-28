@@ -74,7 +74,7 @@ class Main extends \OpenTHC\Controller\Base
 			return $RES->write( $this->render('pos/contact-select.php', $data) );
 		}
 
-		if ($Cart->Contact->stat != Contact::STAT_LIVE) {
+		if (($Cart->Contact->stat != Contact::STAT_LIVE) || (\OpenTHC\POS\Texas::applies() && empty($Cart->id_check))) {
 			return $RES->write( $this->render('pos/contact-verify.php', $data) );
 		}
 

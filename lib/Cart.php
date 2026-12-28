@@ -26,6 +26,8 @@ class Cart
 
 	public $Contact;
 
+	public $id_check = null; // Texas: the ID seen for this sale
+
 	private $rdb;
 
 	/**

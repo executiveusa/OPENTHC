@@ -60,6 +60,10 @@ class Single extends \OpenTHC\POS\Controller\API\Base
 			return $this->failure($RES, 'Invalid Request [ABS-055]', 400);
 		}
 
+		if (\OpenTHC\POS\Texas::applies()) {
+			return $this->failure($RES, 'Texas sales are completed at the register, with an ID check [ABS-061]', 409);
+		}
+
 		$source_data = $this->parseJSON();
 		if (empty($source_data['license']['id'])) {
 			return $this->failure($RES, 'Invalid Request [ABS-060]', 400);
