@@ -1,0 +1,9 @@
+{$SMOKE_DOMAIN} {
+	encode
+	header Strict-Transport-Security "max-age=31536000"
+	header -Server
+	request_body {
+		max_size 9MB
+	}
+	reverse_proxy web:80
+}

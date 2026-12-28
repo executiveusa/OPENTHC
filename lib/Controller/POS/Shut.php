@@ -18,6 +18,7 @@ class Shut extends \OpenTHC\Controller\Base
 	{
 		unset($_SESSION['pos-terminal-id']);
 		unset($_SESSION['pos-terminal-contact']);
+		unset($_SESSION['owner']);
 
 		// $R = $this->_container->Redis;
 		// $R->hset(sprintf('pos-terminal-%s', $_SESSION['pos-terminal-id']), array(

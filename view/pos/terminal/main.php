@@ -18,7 +18,7 @@ $this->layout_file = sprintf('%s/view/_layout/html-pos.php', APP_ROOT);
 			<div id="pos-scanner-read" style="background: #ccc; flex: 1 0 auto; padding: 0.5rem; position:relative;">
 				<div class="input-group">
 					<button class="btn btn-primary pos-camera-input" type="button"><i class="fas fa-camera"></i></button>
-					<input autofocus class="form-control" id="barcode-input" name="barcode" type="text">
+					<input autofocus class="form-control" aria-label="Scan or type a product" id="barcode-input" name="barcode" placeholder="Scan or type a product" type="text">
 					<button class="btn btn-secondary" id="pos-inventory-search" type="button"><i class="fas fa-search"></i></button>
 				</div>
 				<div class="collapse" id="pos-scanner-read-info" style="background: #333; color: var(--bs-danger); font-size: 2rem; height: 100%; left: 0; position: absolute; text-align: center; top: 0; width:100%; z-index: 4;"></div>
@@ -67,6 +67,7 @@ $this->layout_file = sprintf('%s/view/_layout/html-pos.php', APP_ROOT);
 	</div> <!-- /.pos-item-sale-wrap -->
 </div>
 
+<form id="texas-discount-form" style="display:none"><label for="tx-pct">Percent off this ticket</label><input class="form-control" id="tx-pct" inputmode="decimal"><button class="btn btn-primary">Apply</button></form>
 <div class="pos-foot-wrap">
 	<div id="pos-terminal-sub-wrap">
 		<div class="sub-info-item-wrap"><h3>Items: #<span class="pos-checkout-item-count">0</span></h3></div>
@@ -117,6 +118,7 @@ $this->layout_file = sprintf('%s/view/_layout/html-pos.php', APP_ROOT);
 				<i class="fa-solid fa-wrench"></i><span class="btn-text"> Options</span></button>
 		</div>
 		<div class="cmd-item">
+			<button class="btn btn-lg btn-outline-light" id="texas-discount" type="button">Discount</button>
 			<button class="btn btn-lg btn-success" data-bs-toggle="modal" data-bs-target="#pos-modal-payment" disabled id="pos-shop-next" type="button">
 				<i class="far fa-money-bill-alt"></i><span class="btn-text"> Payment</span>
 			</button>
@@ -239,6 +241,46 @@ $(function() {
 	});
 
 	searchInventory('');
+
+	// A scanner types the code and presses Enter
+	$('#barcode-input').on('keydown', function(e) {
+		var code = this.value.trim();
+		if ('Enter' !== e.key || ! code) {
+			return;
+		}
+		e.preventDefault();
+		fetch(`/pos/ajax?a=scan&code=${encodeURIComponent(code)}`).then(res => res.json()).then(res => {
+			if (res.data) {
+				OpenTHC.POS.Cart.insert(Object.assign({ unit_count: 1, unit_price_total: '' }, res.data));
+				$('#pos-stop').hide();
+			} else {
+				$('#pos-stop').text(`Nothing in stock matches ${code}.`).show();
+			}
+			$('#barcode-input').val('').trigger('keyup').focus();
+		});
+	});
+
+	$('#texas-discount').on('click', function() {
+		$('#texas-discount-form').toggle().find('input').focus();
+	});
+	$('#texas-discount-form').on('submit', function(e) {
+		e.preventDefault();
+		var fd = new FormData();
+		fd.set('a', 'discount');
+		fd.set('cart-id', OpenTHC.POS.Cart.id);
+		fd.set('pct', $(this).find('input').val() || 0);
+		fetch('/pos/cart/ajax', { method: 'POST', body: fd }).then(res => res.json()).then(res => {
+			if ( ! res.data) {
+				$('#pos-stop').text(res.meta.note).show();
+				return;
+			}
+			$('#pos-stop').hide();
+			$('#texas-discount-form').hide();
+			$('#texas-discount').text(res.data.discount_pct > 0 ? `${res.data.discount_pct}% off` : 'Discount');
+			Object.values(res.data.item_list).forEach(x => OpenTHC.POS.Cart.drawItem(x));
+			OpenTHC.POS.Cart.updateSummary(res.data);
+		});
+	});
 
 	$('#pos-item-list').on('click', '.inv-item', function(e) {
 

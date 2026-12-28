@@ -30,6 +30,8 @@ class Cart
 
 	public $base_price_total = 0;
 
+	public $discount_pct = 0;
+
 	public $id_check = null; // Texas: the ID seen for this sale
 
 	private $rdb;
@@ -100,6 +102,12 @@ class Cart
 		$this->updateTotals();
 	}
 
+	function setDiscount(float $pct) : void
+	{
+		$this->discount_pct = $pct;
+		$this->updateTotals();
+	}
+
 	/**
 	 * Tax is worked out on the whole ticket, then shared over the lines,
 	 * so the lines always add up to the total.
@@ -124,7 +132,7 @@ class Cart
 		$run_tax = [];
 		foreach ($this->item_list as $obj) {
 
-			$line = round($obj->unit_price * $obj->unit_count, 2);
+			$line = round($obj->unit_price * $obj->unit_count * (100 - $this->discount_pct) / 100, 2);
 			$run += $line;
 			$base = $tax_included ? ($run / (1 + $rate_sum)) : $run;
 

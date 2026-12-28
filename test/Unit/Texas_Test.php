@@ -54,10 +54,19 @@ class Texas_Test extends \PHPUnit\Framework\TestCase
 			$this->markTestSkipped('OPENTHC_TEXAS_TEST_DSN is not set');
 		}
 		$dbc = new \Edoceo\Radix\DB\SQL($dsn);
-		foreach (explode(';', preg_replace('/--.*$/m', '', file_get_contents(dirname(__DIR__, 2) . '/etc/texas.sql'))) as $sql) {
-			if (trim($sql)) {
-				$dbc->query($sql);
+		foreach ([ 'standalone', 'texas' ] as $f) {
+			foreach (explode(';', preg_replace('/--.*$/m', '', file_get_contents(dirname(__DIR__, 2) . "/etc/$f.sql"))) as $sql) {
+				if (trim($sql)) {
+					$dbc->query($sql);
+				}
 			}
+		}
+		$dbc->query("TRUNCATE auth_company, license, product_type, product, inventory, b2c_sale CASCADE");
+		$dbc->insert('license', [ 'id' => 'L1', 'name' => 'Test' ]);
+		$dbc->insert('product_type', [ 'id' => 'T1', 'name' => 'Test' ]);
+		foreach ([ 'GOOD' => 't', 'BAD' => 't', 'NOLOT' => 't', 'GLASS' => 'f', 'NEW' => null ] as $id => $hemp) {
+			$dbc->insert('product', [ 'id' => "P-$id", 'license_id' => 'L1', 'product_type_id' => 'T1', 'name' => $id, 'has_hemp' => $hemp ]);
+			$dbc->insert('inventory', [ 'id' => $id, 'guid' => $id, 'license_id' => 'L1', 'product_id' => "P-$id", 'qty' => 5, 'sell' => 1 ]);
 		}
 		$dbc->query('DELETE FROM texas_lot');
 		$dbc->query('DELETE FROM texas_sale_check');
@@ -76,13 +85,15 @@ class Texas_Test extends \PHPUnit\Framework\TestCase
 
 		$dbc->query('UPDATE texas_lot SET recalled_at = now() WHERE inventory_id = :i', [ ':i' => 'GOOD' ]);
 		$cart->item_list->b = $item('BAD');
-		$cart->item_list->c = $item('MISSING');
+		$cart->item_list->c = $item('NOLOT');
+		$cart->item_list->d = $item('GLASS');
+		$cart->item_list->e = $item('NEW');
 		$stop = Texas::checkCart($dbc, $cart, self::TODAY);
-		$this->assertSame(['GOOD: This lot was recalled', 'BAD: Total THC is over 0.3%', 'MISSING: No Texas lot record'], $stop);
+		$this->assertSame(['GOOD: This lot was recalled', 'BAD: Total THC is over 0.3%', 'NOLOT: No Texas lot record', 'NEW: Say whether it contains hemp'], $stop);
 
 		Texas::log($dbc, $stop);
 		Texas::log($dbc, [], 'S1');
 		$this->assertEquals(2, $dbc->fetchOne('SELECT count(*) FROM texas_sale_check'));
-		$this->assertEquals(3, $dbc->fetchOne('SELECT jsonb_array_length(stop_list) FROM texas_sale_check WHERE b2c_sale_id IS NULL'));
+		$this->assertEquals(4, $dbc->fetchOne('SELECT jsonb_array_length(stop_list) FROM texas_sale_check WHERE b2c_sale_id IS NULL'));
 	}
 }

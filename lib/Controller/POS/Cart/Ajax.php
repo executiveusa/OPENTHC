@@ -23,6 +23,8 @@ class Ajax extends \OpenTHC\Controller\Base
 	function __invoke($REQ, $RES, $ARG)
 	{
 		switch ($_POST['a']) {
+		case 'discount':
+			return $this->discount($RES);
 		case 'cart-reload':
 			return $this->show_current_state($REQ, $RES);
 		case 'cart-update':
@@ -107,6 +109,23 @@ class Ajax extends \OpenTHC\Controller\Base
 			'meta' => [ 'note' => 'Invalid Request' ]
 		], 400);
 
+	}
+
+	/**
+	 * Percent off the whole ticket, up to the owner's limit
+	 */
+	private function discount($RES)
+	{
+		$dbc = $this->_container->DB;
+		$max = floatval($dbc->fetchOne("SELECT val::text FROM base_option WHERE key = 'texas/discount_max'"));
+		$pct = floatval($_POST['pct'] ?? 0);
+		if ($pct < 0 || $pct > $max) {
+			return $RES->withJSON([ 'data' => null, 'meta' => [ 'note' => sprintf('The most you can take off is %s%%', $max) ] ], 400);
+		}
+		$Cart = new \OpenTHC\POS\Cart($this->_container->Redis, $_POST['cart-id'] ?? '');
+		$Cart->setDiscount($pct);
+		$Cart->save();
+		return $RES->withJSON([ 'data' => $Cart, 'meta' => [] ]);
 	}
 
 	function show_current_state($REQ, $RES)

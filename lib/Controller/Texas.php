@@ -12,46 +12,70 @@ use Edoceo\Radix\ULID;
 
 use OpenTHC\POS\Texas as Rule;
 
-class Texas extends \OpenTHC\Controller\Base
+class Texas extends Texas\Base
 {
 	const STOCK = <<<SQL
-	SELECT f.id, f.guid, f.product_name, f.product_type_name, f.qty, f.sell, f.product_id, t.lot_code, t.coa_url, t.d9_pct, t.thca_pct, t.thc_mg_container, t.delta8_added, t.recalled_at
+	SELECT f.id, f.guid, f.product_name, f.product_type_name, f.qty, f.sell, f.product_id, f.barcode, f.has_hemp, t.lot_code, t.coa_url, t.d9_pct, t.thca_pct, t.thc_mg_container, t.delta8_added, t.recalled_at
 	FROM inventory_full f LEFT JOIN texas_lot t ON t.inventory_id = f.id
 	WHERE f.license_id = :l0
 	SQL;
 
-	private function page($RES, $view, $title, $data = [])
-	{
-		$data['Page'] = [ 'title' => $title ];
-		return $RES->write( $this->render("texas/$view.php", $data) );
-	}
-
-	private function hold() : bool
-	{
-		return (bool)(\OpenTHC\Config::get('texas/hold_federal') ?? true);
-	}
-
 	function today($REQ, $RES, $ARG)
 	{
 		$dbc = $this->_container->DB;
-		$tz = $_SESSION['Company']['tz'];
-		$arg = [ ':l0' => $_SESSION['License']['id'], ':tz' => $tz, ':d0' => Rule::today() ];
+		$day = Rule::date($_GET['d'] ?? '') ?: Rule::today();
+		$arg = [ ':l0' => $this->l0(), ':tz' => $_SESSION['Company']['tz'], ':d0' => $day ];
 
-		$data = [];
-		$data['pay'] = $dbc->fetchAll(<<<SQL
-		SELECT coalesce(meta->'_POST'->>'payment_type', 'cash') AS type, count(*) AS c, sum(full_price) AS total, sum(full_price - base_price) AS tax
-		FROM b2c_sale WHERE license_id = :l0 AND (created_at AT TIME ZONE :tz)::date = :d0::date GROUP BY 1 ORDER BY 1
+		$data = [ 'day' => $day, 'is_today' => $day === Rule::today() ];
+		$data['sale_list'] = $dbc->fetchAll(<<<SQL
+		SELECT s.id, to_char(s.created_at AT TIME ZONE :tz, 'FMHH12:MI AM') AS at, c.fullname AS cashier, s.full_price, s.full_price - s.base_price AS tax,
+			coalesce(s.meta->'_POST'->>'payment_type', 'cash') AS type,
+			(SELECT coalesce(sum(x.amount), 0) FROM texas_refund r JOIN texas_refund_item x ON x.texas_refund_id = r.id WHERE r.b2c_sale_id = s.id) AS back
+		FROM b2c_sale s LEFT JOIN contact c ON c.id = s.contact_id
+		WHERE s.license_id = :l0 AND (s.created_at AT TIME ZONE :tz)::date = :d0::date ORDER BY s.created_at DESC
 		SQL, $arg);
+		// Refunds count on the day the money goes back
+		$refund = $dbc->fetchAll(<<<SQL
+		SELECT r.payment_type AS type, sum(x.amount) AS amount, sum(x.tax) AS tax
+		FROM texas_refund r JOIN texas_refund_item x ON x.texas_refund_id = r.id
+		WHERE r.license_id = :l0 AND (r.created_at AT TIME ZONE :tz)::date = :d0::date GROUP BY 1
+		SQL, $arg);
+		$data['pay'] = [];
+		foreach ([ 'cash', 'card', 'transfer' ] as $t) {
+			$x = [ 'type' => $t, 'c' => 0, 'sold' => 0, 'back' => 0, 'tax' => 0 ];
+			foreach ($data['sale_list'] as $rec) {
+				if ($t === $rec['type']) {
+					$x['c']++;
+					$x['sold'] += $rec['full_price'];
+					$x['tax'] += $rec['tax'];
+				}
+			}
+			foreach ($refund as $rec) {
+				if ($t === $rec['type']) {
+					$x['back'] = $rec['amount'];
+					$x['tax'] -= $rec['tax'];
+				}
+			}
+			if ($x['c'] || $x['back']) {
+				$data['pay'][] = $x;
+			}
+		}
 		$data['stopped'] = $dbc->fetchOne(<<<SQL
 		SELECT count(*) FROM texas_sale_check
 		WHERE license_id = :l0 AND b2c_sale_id IS NULL AND (created_at AT TIME ZONE :tz)::date = :d0::date
 		SQL, $arg);
 
-		$data['fix'] = [];
-		foreach ($dbc->fetchAll(self::STOCK . ' AND f.qty > 0 ORDER BY f.product_name', [ ':l0' => $_SESSION['License']['id'] ]) as $rec) {
-			$stop = Rule::checkLot($rec['lot_code'] ? $rec : null, $this->hold());
-			if ($stop) {
-				$data['fix'][] = [ 'id' => $rec['id'], 'name' => $rec['product_name'], 'stop' => $stop ];
+		$data['fix'] = 0;
+		$hold = Rule::holdFederal($dbc);
+		foreach ($dbc->fetchAll(self::STOCK . ' AND f.qty > 0', [ ':l0' => $this->l0() ]) as $rec) {
+			$data['fix'] += Rule::checkProduct($rec['has_hemp'], $rec['lot_code'] ? $rec : null, $hold) ? 1 : 0;
+		}
+		// The nightly backup writes the time it finished
+		$data['backup_late'] = '';
+		if (getenv('SMOKE_BACKUPS')) {
+			$at = json_decode($dbc->fetchOne("SELECT val::text FROM base_option WHERE key = 'texas/backup_at'") ?: '""');
+			if (strtotime($at) < time() - 129600) {
+				$data['backup_late'] = $at ? date('M j', strtotime($at)) : 'this was set up';
 			}
 		}
 		return $this->page($RES, 'today', 'Today', $data);
@@ -60,26 +84,49 @@ class Texas extends \OpenTHC\Controller\Base
 	function stock($REQ, $RES, $ARG)
 	{
 		$dbc = $this->_container->DB;
-		$data = [ 'hold' => $this->hold() ];
-		$data['list'] = $dbc->fetchAll(self::STOCK . ' ORDER BY f.product_name, f.guid', [ ':l0' => $_SESSION['License']['id'] ]);
-		$data['type_list'] = $dbc->fetchAll('SELECT name FROM product_type ORDER BY name');
-		$data['edit'] = [];
-		foreach ($data['list'] as $rec) {
+		$hold = Rule::holdFederal($dbc);
+		$q = trim($_GET['q'] ?? '');
+		$show = $_GET['show'] ?? '';
+		$data = [ 'q' => $q, 'show' => $show, 'edit' => [], 'list' => [], 'more' => 0, 'count' => [ '' => 0, 'fix' => 0, 'new' => 0, 'low' => 0 ] ];
+		foreach ($dbc->fetchAll(self::STOCK . ' ORDER BY f.product_name, f.guid', [ ':l0' => $this->l0() ]) as $rec) {
+			$rec['stop'] = Rule::checkProduct($rec['has_hemp'], $rec['lot_code'] ? $rec : null, $hold);
 			if ($rec['id'] === ($_GET['id'] ?? '')) {
 				$data['edit'] = $rec;
 			}
+			$in = [ '' => true, 'fix' => (bool)$rec['stop'], 'new' => null === $rec['has_hemp'], 'low' => $rec['qty'] <= 3 ];
+			foreach ($in as $k => $yes) {
+				$data['count'][$k] += $yes ? 1 : 0;
+			}
+			if (empty($in[$show]) || ('' !== $q && false === stripos("{$rec['product_name']} {$rec['guid']} {$rec['barcode']}", $q))) {
+				continue;
+			}
+			if (count($data['list']) < 200) {
+				$data['list'][] = $rec;
+			} else {
+				$data['more']++;
+			}
 		}
+		$data['type_list'] = $dbc->fetchAll('SELECT name FROM product_type ORDER BY name');
 		return $this->page($RES, 'stock', 'Stock', $data);
 	}
 
 	function stock_post($REQ, $RES, $ARG)
 	{
-		if ( ! hash_equals($_SESSION['csrf'] ?? '-', $_POST['csrf'] ?? '')) {
-			Session::flash('fail', 'That page was out of date. Try again.');
+		if ( ! $this->formOK()) {
 			return $RES->withRedirect('/texas/stock');
 		}
 		$dbc = $this->_container->DB;
-		$l0 = $_SESSION['License']['id'];
+		$l0 = $this->l0();
+
+		// Many at once, after an import
+		if (in_array($_POST['a'] ?? '', [ 'hemp-no', 'hemp-yes' ])) {
+			$n = 0;
+			foreach ((array)($_POST['pick'] ?? []) as $x) {
+				$n += $dbc->query('UPDATE product SET has_hemp = :h0 WHERE id = (SELECT product_id FROM inventory WHERE id = :i0 AND license_id = :l0)', [ ':h0' => 'hemp-yes' === $_POST['a'] ? 't' : 'f', ':i0' => $x, ':l0' => $l0 ]);
+			}
+			return $this->back($RES, '/texas/stock?show=new', 'info', 'hemp-yes' === $_POST['a'] ? "$n marked as hemp. Add their lab results before you sell them." : "$n marked as not hemp.");
+		}
+
 		$id = $_POST['id'] ?? '';
 		$old = $id ? $dbc->fetchRow(self::STOCK . ' AND f.id = :i0', [ ':l0' => $l0, ':i0' => $id ]) : [];
 		if ($id && empty($old['id'])) {
@@ -88,6 +135,7 @@ class Texas extends \OpenTHC\Controller\Base
 		}
 
 		if (in_array($_POST['a'] ?? '', [ 'recall', 'recall-undo' ]) && $id) {
+			$dbc->query('INSERT INTO texas_lot (id, inventory_id, lot_code) VALUES (:t0, :i0, :g0) ON CONFLICT (inventory_id) DO NOTHING', [ ':t0' => ULID::create(), ':i0' => $id, ':g0' => $old['guid'] ]);
 			$dbc->query('UPDATE texas_lot SET recalled_at = ' . ('recall' === $_POST['a'] ? 'now()' : 'NULL') . ' WHERE inventory_id = :i0', [ ':i0' => $id ]);
 			Session::flash('info', 'recall' === $_POST['a'] ? 'Recalled. The register won’t sell this lot.' : 'Recall removed.');
 			return $RES->withRedirect('/texas/stock');
@@ -98,15 +146,19 @@ class Texas extends \OpenTHC\Controller\Base
 		$type = trim($_POST['type'] ?? '') ?: 'Other';
 		$lot = trim($_POST['lot_code'] ?? '');
 		$coa = trim($_POST['coa_url'] ?? '');
+		$code = trim($_POST['barcode'] ?? '');
 		$bad = [];
 		if ('' === $name) { $bad[] = 'Add a product name'; }
-		if ('' === $lot) { $bad[] = 'Add the lot number'; }
+		$hemp = [ 'yes' => 't', 'no' => 'f' ][$_POST['has_hemp'] ?? ''] ?? null;
+		if (null === $hemp) { $bad[] = 'Say whether it contains hemp'; }
+		if ('t' === $hemp && '' === $lot) { $bad[] = 'Add the lot number'; }
+		if ('' === $lot) { $lot = $old['guid'] ?? 'NEW-' . substr(ULID::create(), -8); }
 		if (null === $num('qty')) { $bad[] = 'Add how many you have'; }
 		if ( ! $num('sell')) { $bad[] = 'Add a price'; }
 		if ($coa && ! preg_match('#^https?://#i', $coa)) { $bad[] = 'The lab report link must start with https://'; }
 		if ($bad) {
 			Session::flash('fail', implode('. ', $bad) . '.');
-			return $RES->withRedirect('/texas/stock' . ($id ? "?id=$id" : ''));
+			return $RES->withRedirect('/texas/stock' . ($id ? '?id=' . rawurlencode($id) : ''));
 		}
 
 		$dbc->query('BEGIN');
@@ -122,12 +174,12 @@ class Texas extends \OpenTHC\Controller\Base
 				'thc_mg_container' => $num('thc_mg_container'), 'delta8_added' => empty($_POST['delta8_added']) ? 'f' : 't',
 			];
 			if ($id) {
-				$dbc->update('product', [ 'name' => $name, 'product_type_id' => $t0 ], [ 'id' => $old['product_id'] ]);
+				$dbc->update('product', [ 'name' => $name, 'product_type_id' => $t0, 'has_hemp' => $hemp, 'barcode' => $code ?: null ], [ 'id' => $old['product_id'] ]);
 				$dbc->update('inventory', $inv, [ 'id' => $id ]);
 			} else {
 				$id = ULID::create();
 				$p0 = ULID::create();
-				$dbc->insert('product', [ 'id' => $p0, 'license_id' => $l0, 'product_type_id' => $t0, 'name' => $name ]);
+				$dbc->insert('product', [ 'id' => $p0, 'license_id' => $l0, 'product_type_id' => $t0, 'name' => $name, 'has_hemp' => $hemp, 'barcode' => $code ?: null ]);
 				$dbc->insert('inventory', $inv + [ 'id' => $id, 'license_id' => $l0, 'product_id' => $p0 ]);
 			}
 			if ($dbc->fetchOne('SELECT id FROM texas_lot WHERE inventory_id = :i0', [ ':i0' => $id ])) {
@@ -157,7 +209,7 @@ class Texas extends \OpenTHC\Controller\Base
 		FROM texas_sale_check k LEFT JOIN contact c ON c.id = k.contact_id
 		WHERE k.license_id = :l0 ORDER BY k.created_at DESC
 		SQL;
-		$arg = [ ':l0' => $_SESSION['License']['id'], ':tz' => $_SESSION['Company']['tz'] ];
+		$arg = [ ':l0' => $this->l0(), ':tz' => $_SESSION['Company']['tz'] ];
 		$list = $this->_container->DB->fetchAll($sql . (empty($_GET['csv']) ? ' LIMIT 200' : ''), $arg);
 		foreach ($list as &$rec) {
 			$rec['why'] = implode('. ', json_decode($rec['stop_list'], true));

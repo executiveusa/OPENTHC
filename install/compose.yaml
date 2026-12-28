@@ -1,0 +1,40 @@
+name: smoke
+services:
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: { SMOKE_DOMAIN: "${SMOKE_DOMAIN:?}" }
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    depends_on: { web: { condition: service_healthy } }
+  web:
+    image: smoke-os
+    build: { context: .., dockerfile: install/Dockerfile }
+    restart: unless-stopped
+    environment:
+      SMOKE_SQL_HOST: db
+      SMOKE_SQL_PASS: "${SMOKE_SQL_PASS:?}"
+      SMOKE_REDIS_HOST: cache
+      SMOKE_ORIGIN: "https://${SMOKE_DOMAIN}"
+      SMOKE_BACKUPS: "1"
+    depends_on: { db: { condition: service_healthy }, cache: { condition: service_started } }
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment: { POSTGRES_USER: smoke, POSTGRES_DB: smoke, POSTGRES_PASSWORD: "${SMOKE_SQL_PASS:?}" }
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "smoke", "-h", "127.0.0.1"], interval: 5s, retries: 20 }
+  cache:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1", "--maxmemory", "128mb"]
+    volumes: ["cache:/data"]
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    init: true
+    environment: { SMOKE_SQL_PASS: "${SMOKE_SQL_PASS:?}", SMOKE_BACKUP_DAYS: "30", TZ: America/Chicago }
+    volumes: ["./backups:/backups", "./bin/backup.sh:/backup.sh:ro"]
+    command: ["sh", "/backup.sh", "nightly"]
+    depends_on: { db: { condition: service_healthy } }
+volumes: { db: {}, caddy: {}, cache: {} }

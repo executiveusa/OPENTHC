@@ -121,6 +121,7 @@ class Receipt extends \OpenTHC\Controller\Base
 		$pdf->setCompany( new \OpenTHC\Company($dbc, $_SESSION['Company'] ));
 		$pdf->setLicense( new \OpenTHC\License($dbc, $_SESSION['License'] ));
 		$pdf->setSale($S);
+		$pdf->discount_pct = json_decode($S['meta'], true)['Cart']['discount_pct'] ?? 0;
 		$pdf->setItems($b2c_item_list);
 		$pdf->render();
 		$name = sprintf('Receipt_%s.pdf', $S['id']);

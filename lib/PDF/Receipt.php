@@ -10,6 +10,8 @@ namespace OpenTHC\POS\PDF;
 
 class Receipt extends \OpenTHC\POS\PDF\Base\Receipt
 {
+	public $discount_pct = 0;
+
 	/**
 	 *
 	 */
@@ -40,7 +42,7 @@ class Receipt extends \OpenTHC\POS\PDF\Base\Receipt
 		$this->setFont('freesans', '', 12);
 		$this->setFillColor(0xff, 0xff, 0xff);
 		$this->setTextColor(0x00, 0x00, 0x00);
-		$this->cell($this->_width_view, 4, sprintf('B2C/%s', substr($this->_b2c_sale['id'], 0, 16)), null, null, 'C');
+		$this->cell($this->_width_view, 4, sprintf('Sale %s', substr($this->_b2c_sale['id'], -8)), null, null, 'C');
 
 		// Date/Time
 		$dtC = new \DateTime($this->_b2c_sale['created_at']);
@@ -51,7 +53,7 @@ class Receipt extends \OpenTHC\POS\PDF\Base\Receipt
 		$y = $this->getY();
 		$y += 6;
 		$this->setXY($this->_init_x, $y);
-		$this->cell($this->_width_view, 4, $dtC->format('Y-m-d H:i'), 0, null, 'C');
+		$this->cell($this->_width_view, 4, $dtC->format('M j, Y g:i A'), 0, null, 'C');
 
 		if ( ! empty($this->head_text)) {
 
@@ -90,6 +92,10 @@ class Receipt extends \OpenTHC\POS\PDF\Base\Receipt
 		$this->drawLine($y);
 
 		$y += 2;
+		if ($this->discount_pct > 0) {
+			$this->colLeft($y, sprintf('Includes %s%% off', $this->discount_pct));
+			$y += 6;
+		}
 		$this->colLeft($y, 'Subtotal:');
 		$this->colRight($y, number_format($this->_b2c_sale['base_price'], 2));
 
@@ -110,7 +116,7 @@ class Receipt extends \OpenTHC\POS\PDF\Base\Receipt
 
 		// Tax A
 		$y+= 6;
-		$this->colLeft($y, 'Taxes & Adjustments:');
+		$this->colLeft($y, 'Sales tax:');
 		$this->colRight($y, number_format($this->_b2c_sale['full_price'] - $this->_b2c_sale['base_price'], 2));
 
 		// Tax B
@@ -250,7 +256,9 @@ class Receipt extends \OpenTHC\POS\PDF\Base\Receipt
 			$y += 8;
 
 			$txt = trim(sprintf('%s %s', $SI['Product']['name'], $SI['Variety']['name']));
-			$this->colLeft($y, $txt);
+			$this->setXY($this->_init_x, $y);
+			$this->multicell($this->_width_view, 5, $txt, null, 'L', null, 1);
+			$y = $this->getY() - 5;
 
 			$y += 6;
 			$txt = sprintf('%d @ $%s', $SI['unit_count'], number_format($SI['unit_price'], 2));
@@ -261,7 +269,7 @@ class Receipt extends \OpenTHC\POS\PDF\Base\Receipt
 
 			// Item Taxes
 			// Do we have These available?
-			if ($SI['base_price'] != $SI['full_price']) {
+			if (false) { // tax is shown once, under the subtotal
 				$y += 6;
 				$this->colLeft($y, '+ Taxes & Adjustments');
 				$this->colRight($y, number_format($SI['full_price'] - $SI['base_price'], 2));

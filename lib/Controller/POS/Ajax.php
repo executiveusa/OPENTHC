@@ -34,6 +34,23 @@ class Ajax extends \OpenTHC\Controller\Base
 		}
 
 		switch ($_GET['a']) {
+		case 'scan':
+
+			// Barcode or lot number. The oldest lot that can be sold goes first.
+			$dbc = $this->_container->DB;
+			$res = $dbc->fetchAll('SELECT id, product_name, variety_name, sell FROM inventory_full WHERE license_id = :l0 AND stat = 200 AND qty > 0 AND sell > 0 AND (barcode = :c0 OR guid = :c0) ORDER BY created_at, id', [
+				':l0' => $_SESSION['License']['id'],
+				':c0' => trim($_GET['code'] ?? ''),
+			]);
+			$rec = $res[0] ?? null;
+			foreach ($res as $x) {
+				if ( ! \OpenTHC\POS\Texas::checkInventory($dbc, $x['id'])) {
+					$rec = $x;
+					break;
+				}
+			}
+			return $RES->withJSON([ 'data' => $rec ? [ 'id' => $rec['id'], 'name' => $rec['product_name'], 'unit_price' => $rec['sell'] ] : null ], $rec ? 200 : 404);
+
 		case 'hold-list':
 
 			$res = $this->_container->DB->fetchAll('SELECT * FROM b2c_sale_hold ORDER BY created_at');

@@ -21,6 +21,10 @@ class Main extends \OpenTHC\Controller\Base
 	{
 		$dbc = $this->_container->DB;
 
+		if (\OpenTHC\POS\Texas::applies() && empty($_SESSION['pos-terminal-contact'])) {
+			return $this->cashier($RES);
+		}
+
 		$sql = <<<SQL
 		SELECT count(id)
 		FROM inventory_full
@@ -34,6 +38,10 @@ class Main extends \OpenTHC\Controller\Base
 			':l0' => $_SESSION['License']['id']
 		];
 		$chk = $dbc->fetchOne($sql, $arg);
+		if (empty($chk) && \OpenTHC\POS\Texas::applies()) {
+			Session::flash('info', 'Add your first product, then open the register.');
+			return $RES->withRedirect('/texas/stock');
+		}
 		if (empty($chk)) {
 			_exit_html_fail('<h1>Inventory Lots need to be present and priced for the POS to operate [CPH-020]</h1>', 501);
 		}
@@ -94,6 +102,10 @@ class Main extends \OpenTHC\Controller\Base
 		switch ($_POST['a']) {
 		case 'auth-code':
 
+			if (\OpenTHC\POS\Texas::applies()) {
+				return $this->cashier_code($RES);
+			}
+
 			if (empty($_POST['seller-contact-id'])) {
 				throw new \Exception('Invalid Request [CPM-095]', 500);
 			}
@@ -144,8 +156,49 @@ class Main extends \OpenTHC\Controller\Base
 
 	}
 
-	private function openCart()
+	private function cashier($RES)
 	{
+		$sql = <<<SQL
+		SELECT c.id, c.fullname FROM contact c JOIN auth_contact a ON a.id = c.id
+		WHERE a.company_id = :c0 AND a.stat = 200 ORDER BY c.fullname
+		SQL;
+		return $RES->write( $this->render('pos/open.php', [
+			'Page' => [ 'title' => 'Who’s at the register?' ],
+			'seller_contact_list' => $this->_container->DB->fetchAll($sql, [ ':c0' => $_SESSION['Company']['id'] ]),
+		]) );
+	}
+
+	/**
+	 * Five wrong codes lock that person out for ten minutes
+	 */
+	private function cashier_code($RES)
+	{
+		$id = $_POST['seller-contact-id'] ?? '';
+		$rdb = $this->_container->Redis;
+		$key = sprintf('/auth/code/%s', sha1($id));
+		$try = $rdb->incr($key);
+		if (1 === $try) {
+			$rdb->expire($key, 600);
+		}
+		if ($try > 5) {
+			Session::flash('fail', 'Too many wrong codes. Wait 10 minutes.');
+			return $RES->withRedirect('/pos');
+		}
+
+		$rec = $this->_container->DB->fetchRow('SELECT id, meta FROM auth_contact WHERE id = :i0 AND company_id = :c0 AND stat = 200', [ ':i0' => $id, ':c0' => $_SESSION['Company']['id'] ]);
+		$meta = json_decode($rec['meta'] ?? '{}', true);
+		if (empty($meta['code_hash']) || ! password_verify($_POST['code'] ?? '', $meta['code_hash'])) {
+			Session::flash('fail', 'That code isn’t right.');
+			return $RES->withRedirect('/pos');
+		}
+		$rdb->del($key);
+
+		session_regenerate_id(true);
+		$_SESSION['pos-terminal-contact'] = $rec['id'];
+		$_SESSION['owner'] = 'owner' === ($meta['role'] ?? '');
+		$next = $_SESSION['owner'] ? ($_SESSION['after-code'] ?? '/pos') : '/pos';
+		unset($_SESSION['after-code']);
+		return $RES->withRedirect($next);
 	}
 
 }

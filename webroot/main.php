@@ -21,6 +21,21 @@
 
 require_once(dirname(dirname(__FILE__)) . '/boot.php');
 
+// One shop on its own server: only the pages the register uses, so nothing can sell around the Texas checks
+if (\OpenTHC\Config::get('auth/local')) {
+	$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+	if ('/' === $path) {
+		header('Location: /texas', true, 302);
+		exit(0);
+	}
+	if ( ! preg_match('#^/(texas(/[a-z]+)?|auth/(open|shut)|pos(/(ajax|open|shut|cart/(ajax|drop|open|save)|checkout/(commit|done|open|receipt)))?)$#', (string)$path)) {
+		http_response_code(404);
+		echo 'Page not found';
+		exit(0);
+	}
+}
+
+
 // Slim Application
 $cfg = [];
 $cfg['debug'] = empty(\OpenTHC\Config::get('auth/local'));
@@ -107,6 +122,7 @@ $app->post('/config', 'OpenTHC\POS\Controller\Config:post')
 
 // POS / Register
 $app->group('/pos', 'OpenTHC\POS\Module\POS')
+	->add('OpenTHC\POS\Middleware\Cashier')
 	->add('OpenTHC\POS\Middleware\Auth')
 	->add('OpenTHC\Middleware\Session');
 
@@ -153,7 +169,16 @@ $app->group('/texas', function() {
 	$this->get('/stock', 'OpenTHC\POS\Controller\Texas:stock');
 	$this->post('/stock', 'OpenTHC\POS\Controller\Texas:stock_post');
 	$this->get('/checks', 'OpenTHC\POS\Controller\Texas:checks');
+	$this->get('/import', 'OpenTHC\POS\Controller\Texas\Import');
+	$this->post('/import', 'OpenTHC\POS\Controller\Texas\Import:post');
+	$this->get('/sale', 'OpenTHC\POS\Controller\Texas\Sale');
+	$this->post('/sale', 'OpenTHC\POS\Controller\Texas\Sale:refund');
+	$this->get('/settings', 'OpenTHC\POS\Controller\Texas\Settings');
+	$this->post('/settings', 'OpenTHC\POS\Controller\Texas\Settings:post');
+	$this->get('/staff', 'OpenTHC\POS\Controller\Texas\Staff');
+	$this->post('/staff', 'OpenTHC\POS\Controller\Texas\Staff:post');
 })
+	->add('OpenTHC\POS\Middleware\Owner')
 	->add('OpenTHC\POS\Middleware\Auth')
 	->add('OpenTHC\Middleware\Session');
 

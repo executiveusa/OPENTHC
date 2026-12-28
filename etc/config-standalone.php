@@ -11,7 +11,7 @@ $sql = [
 ];
 return [
 	'auth' => [ 'local' => true ],
-	'texas' => [ 'enabled' => true, 'hold_federal' => true ],
+	'texas' => [ 'enabled' => true ],
 	'database' => [ 'auth' => $sql, 'main' => $sql ],
 	'redis' => [ 'hostname' => getenv('SMOKE_REDIS_HOST') ?: '127.0.0.1' ],
 	'openthc' => [ 'pos' => [ 'id' => 'smoke-os', 'origin' => getenv('SMOKE_ORIGIN') ?: 'http://localhost:8080' ] ],

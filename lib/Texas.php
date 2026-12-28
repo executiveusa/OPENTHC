@@ -97,10 +97,26 @@ class Texas
 		return $stop;
 	}
 
+	/**
+	 * The owner's setting. On unless they turned it off.
+	 */
+	static function holdFederal($dbc) : bool
+	{
+		return 'false' !== $dbc->fetchOne("SELECT val::text FROM base_option WHERE key = 'texas/hold_federal'");
+	}
+
+	static function checkProduct($has_hemp, $lot, bool $hold_federal = true) : array
+	{
+		if (null === $has_hemp) {
+			return ['Say whether it contains hemp'];
+		}
+		return $has_hemp ? self::checkLot($lot, $hold_federal) : [];
+	}
+
 	static function checkInventory($dbc, string $id) : array
 	{
-		$lot = $dbc->fetchRow('SELECT * FROM texas_lot WHERE inventory_id = :i0', [ ':i0' => $id ]);
-		return self::checkLot($lot, (bool)(\OpenTHC\Config::get('texas/hold_federal') ?? true));
+		$rec = $dbc->fetchRow('SELECT p.has_hemp, t.* FROM inventory i JOIN product p ON p.id = i.product_id LEFT JOIN texas_lot t ON t.inventory_id = i.id WHERE i.id = :i0', [ ':i0' => $id ]);
+		return self::checkProduct($rec['has_hemp'] ?? null, empty($rec['lot_code']) ? null : $rec, self::holdFederal($dbc));
 	}
 
 	/**

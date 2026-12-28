@@ -48,6 +48,7 @@ class Local extends \OpenTHC\Controller\Base
 		$_SESSION['License'] = $dbc->fetchRow('SELECT id, name, code, guid, stat FROM license WHERE company_id = :c0 AND stat = 200 ORDER BY id LIMIT 1', [ ':c0' => $Contact['company_id'] ]);
 		$_SESSION['dsn'] = 'main';
 		$_SESSION['cre'] = [ 'id' => $_SESSION['Company']['cre'], 'engine' => 'standalone' ];
+		$_SESSION['owner'] = true; // only owners have a password
 		$_SESSION['csrf'] = bin2hex(random_bytes(16));
 
 		return $RES->withRedirect('/texas');

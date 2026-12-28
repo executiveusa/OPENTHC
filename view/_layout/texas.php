@@ -10,7 +10,7 @@ $t = $this->data['Page']['title'];
 <title><?= __h($t) ?> | Smoke OS</title><link rel="stylesheet" href="/css/smoke-os.css"></head>
 <body class="tx">
 <?php if ( ! empty($_SESSION['Contact']['id'])) { ?>
-<nav class="tx-nav"><b>Smoke OS</b><?php foreach ([ '/texas' => 'Today', '/pos' => 'Register', '/texas/stock' => 'Stock', '/texas/checks' => 'Checks' ] as $u => $n) { printf('<a href="%s"%s>%s</a>', $u, $n === $t ? ' aria-current="page"' : '', $n); } ?><a class="end" href="/auth/shut">Sign out</a></nav>
+<nav class="tx-nav"><b>Smoke OS</b><?php foreach ([ '/texas' => 'Today', '/pos' => 'Register', '/texas/stock' => 'Stock', '/texas/checks' => 'Checks', '/texas/staff' => 'Staff', '/texas/settings' => 'Settings' ] as $u => $n) { printf('<a href="%s"%s>%s</a>', $u, $n === $t ? ' aria-current="page"' : '', $n); } ?><a class="end" href="/auth/shut">Sign out</a></nav>
 <?php } ?>
 <main><?= $this->block('session-flash.php') ?><?= $this->body ?></main>
 </body></html>

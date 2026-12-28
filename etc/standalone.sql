@@ -22,8 +22,12 @@ CREATE TABLE IF NOT EXISTS contact (
 CREATE TABLE IF NOT EXISTS product_type ( id varchar(26) PRIMARY KEY, name text NOT NULL, mode text NOT NULL DEFAULT 'each' );
 CREATE TABLE IF NOT EXISTS product (
 	id varchar(26) PRIMARY KEY, license_id varchar(26) REFERENCES license, product_type_id varchar(26) REFERENCES product_type, name text NOT NULL,
-	package_type text NOT NULL DEFAULT 'each', package_unit_qom numeric(12,4), package_unit_uom text, stat int NOT NULL DEFAULT 200
+	package_type text NOT NULL DEFAULT 'each', package_unit_qom numeric(12,4), package_unit_uom text, stat int NOT NULL DEFAULT 200,
+	barcode text, has_hemp boolean -- null: nobody has said yet, so it can't be sold
 );
+ALTER TABLE product ADD COLUMN IF NOT EXISTS barcode text;
+ALTER TABLE product ADD COLUMN IF NOT EXISTS has_hemp boolean;
+CREATE INDEX IF NOT EXISTS product_barcode ON product (license_id, barcode);
 CREATE TABLE IF NOT EXISTS variety ( id varchar(26) PRIMARY KEY, license_id varchar(26) REFERENCES license, name text NOT NULL );
 CREATE TABLE IF NOT EXISTS inventory (
 	id varchar(26) PRIMARY KEY, guid text NOT NULL, license_id varchar(26) NOT NULL REFERENCES license, product_id varchar(26) NOT NULL REFERENCES product,
@@ -33,7 +37,8 @@ CREATE TABLE IF NOT EXISTS inventory (
 CREATE OR REPLACE VIEW inventory_full AS
 	SELECT i.id, i.id AS inventory_id, i.guid, i.license_id, i.stat, i.flag, i.qty, i.sell, i.product_id, i.variety_id,
 		p.name AS product_name, p.package_type, p.package_unit_qom, p.package_unit_uom, coalesce(v.name, '') AS variety_name,
-		t.id AS product_type_id, t.name AS product_type_name, t.mode AS product_type_mode
+		t.id AS product_type_id, t.name AS product_type_name, t.mode AS product_type_mode,
+		p.barcode, p.has_hemp, i.created_at
 	FROM inventory i JOIN product p ON p.id = i.product_id JOIN product_type t ON t.id = p.product_type_id LEFT JOIN variety v ON v.id = i.variety_id;
 CREATE TABLE IF NOT EXISTS b2c_sale (
 	id varchar(26) PRIMARY KEY, guid text, created_at timestamptz NOT NULL DEFAULT now(), license_id varchar(26) NOT NULL REFERENCES license,
